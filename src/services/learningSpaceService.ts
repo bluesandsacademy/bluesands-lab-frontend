@@ -64,15 +64,60 @@ export interface LearningSpaceSummary {
   tags: LearningSpaceTag[];
 }
 
-export async function getLearningSpaces(
+export interface LearningSpacesPage {
+  items: LearningSpaceSummary[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+const normalizeLearningSpaces = (data: any): LearningSpaceSummary[] => {
+  const items = Array.isArray(data) ? data : data?.items;
+  if (!Array.isArray(items)) return [];
+
+  // `duration` is returned as a string by this endpoint (for example, "0.58")
+  // but the UI uses it numerically for sorting and formatting.
+  return items.map((space) => ({
+    ...space,
+    duration:
+      typeof space.duration === "number"
+        ? space.duration
+        : Number(space.duration),
+  }));
+};
+
+export async function getLearningSpacesPage(
+  { page = 1, pageSize = 20 }: { page?: number; pageSize?: number } = {},
   token?: string | null,
-): Promise<LearningSpaceSummary[]> {
+): Promise<LearningSpacesPage> {
   const config = {
     withCredentials: true,
+    params: { page, pageSize },
     ...(token && { headers: { Authorization: `Bearer ${token}` } }),
   };
   const res = await apiClient.get(`/api/ils`, config);
-  return Array.isArray(res.data) ? res.data : [];
+  const data = res.data ?? {};
+  const items = normalizeLearningSpaces(data);
+
+  return {
+    items,
+    page: typeof data.page === "number" ? data.page : page,
+    pageSize: typeof data.pageSize === "number" ? data.pageSize : pageSize,
+    totalCount:
+      typeof data.totalCount === "number" ? data.totalCount : items.length,
+    totalPages:
+      typeof data.totalPages === "number"
+        ? data.totalPages
+        : Math.max(1, Math.ceil(items.length / pageSize)),
+  };
+}
+
+/** Fetches the default learning-space list for existing non-admin callers. */
+export async function getLearningSpaces(
+  token?: string | null,
+): Promise<LearningSpaceSummary[]> {
+  return (await getLearningSpacesPage({}, token)).items;
 }
 
 export async function getLearningSpacesByClassId(classId: string | null, token?: string | null) {

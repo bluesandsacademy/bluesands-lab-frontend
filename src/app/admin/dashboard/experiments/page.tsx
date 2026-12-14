@@ -5,9 +5,10 @@ import LearningSpaceTable, {
   subjectsOf,
 } from "@/components/Admin/Experiment-Content/LearningSpaceTable";
 import QuizTable from "@/components/Admin/Experiment-Content/QuizTable";
+import TablePagination from "@/components/Admin/TablePagination";
 import { getGlobalUser } from "@/services/globalAdminDashboardService";
 import {
-  getLearningSpaces,
+  getLearningSpacesPage,
   type LearningSpaceSummary,
 } from "@/services/learningSpaceService";
 import FilterButton from "@/services/FilterButton";
@@ -35,6 +36,9 @@ const AdminExperimentsPage = () => {
   const { user, token } = useUser();
 
   const [spaces, setSpaces] = useState<LearningSpaceSummary[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [totalSpaces, setTotalSpaces] = useState(0);
   const [authorNames, setAuthorNames] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -50,20 +54,26 @@ const AdminExperimentsPage = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await getLearningSpaces(token);
-      setSpaces(data);
+      const result = await getLearningSpacesPage({ page, pageSize }, token);
+      setSpaces(result.items);
+      setTotalSpaces(result.totalCount);
     } catch (err) {
       console.error("Failed to load learning spaces", err);
       setError("Could not load learning spaces. Please try again.");
       setSpaces([]);
+      setTotalSpaces(0);
     } finally {
       setIsLoading(false);
     }
-  }, [user, token]);
+  }, [user, token, page, pageSize]);
 
   useEffect(() => {
     fetchSpaces();
   }, [fetchSpaces]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, subjectFilter, pageSize]);
 
   // `createdBy` is a user id, so resolve it to a name for the Author column.
   useEffect(() => {
@@ -208,12 +218,23 @@ const AdminExperimentsPage = () => {
       ) : activeFilter === "Subject & Quizzes" ? (
         <QuizTable />
       ) : isSpacesTab ? (
-        <LearningSpaceTable
-          spaces={visibleSpaces}
-          isLoading={isLoading}
-          authorNames={authorNames}
-          onSpaceChanged={fetchSpaces}
-        />
+        <>
+          <LearningSpaceTable
+            spaces={visibleSpaces}
+            isLoading={isLoading}
+            authorNames={authorNames}
+            onSpaceChanged={fetchSpaces}
+          />
+          <TablePagination
+            page={page}
+            pageSize={pageSize}
+            total={totalSpaces}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            isLoading={isLoading}
+            label="learning spaces"
+          />
+        </>
       ) : activeFilter === "Engagement" ? (
         <EngagementTable />
       ) : (
